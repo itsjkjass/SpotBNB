@@ -16,7 +16,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: "./assets/icon.png",
   userInterfaceStyle: "light",
   ios: {
-    supportsTablet: true,
+    supportsTablet: false,
     bundleIdentifier: IOS_BUNDLE_ID,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
