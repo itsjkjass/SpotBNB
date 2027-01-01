@@ -1,0 +1,63 @@
+name: iOS launch
+on:
+  workflow_dispatch:
+  push:
+    branches: [sk/ios-launch-smoke]
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: macos-27
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      EXPO_PUBLIC_FIREBASE_API_KEY: demo-key
+      EXPO_PUBLIC_FIREBASE_PROJECT_ID: demo-spotbnb
+      EXPO_PUBLIC_FIREBASE_APP_ID: "1:123456789:web:abcdef"
+      EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: demo-spotbnb.appspot.com
+      EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY: simulator-placeholder
+      EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_simulator
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install --project-directory=ios
+      - name: Build release for simulator
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/SpotBnB.xcworkspace -scheme SpotBnB \
+            -configuration Release -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            | tee "$RUNNER_TEMP/build.log" | tail -40
+      - name: Check clean launch and relaunch
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | jq -r '.devices["com.apple.CoreSimulator.SimRuntime.iOS-27-2"][] | select(.name | startswith("iPhone")) | .udid' | head -1)
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/SpotBnB.app
+          for attempt in first second; do
+            xcrun simctl launch "$device" com.spotbnb.app
+            sleep 20
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$attempt.png"
+            xcrun simctl terminate "$device" com.spotbnb.app
+            swift tests/ios-launch.swift "$RUNNER_TEMP/$attempt.png"
+          done
+      - name: Capture app failure
+        if: failure()
+        run: |
+          grep -E 'error:|BUILD FAILED' "$RUNNER_TEMP/build.log" | tail -25 || true
+          xcrun simctl spawn booted log show --last 2m --predicate 'process == "SpotBnB"' --style compact | tail -100
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-launch
+          path: |
+            ${{ runner.temp }}/*.png
+            ~/Library/Logs/DiagnosticReports/SpotBnB*.ips
+          retention-days: 3
