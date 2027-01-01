@@ -50,6 +50,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     favicon: "./assets/favicon.png",
   },
   plugins: [
+    ["expo-build-properties", { ios: { enableSceneSupport: true } }],
     ["react-native-maps", {
       androidGoogleMapsApiKey: GOOGLE_MAPS_API_KEY,
       iosGoogleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_IOS_API_KEY,
@@ -60,7 +61,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       image: "./assets/splash-icon.png",
       imageWidth: 180,
       resizeMode: "contain",
-      dark: { backgroundColor: "#084F38", image: "./assets/splash-icon.png" },
     }],
     [
       "@stripe/stripe-react-native",
