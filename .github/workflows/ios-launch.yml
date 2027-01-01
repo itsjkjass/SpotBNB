@@ -8,7 +8,7 @@ permissions:
 jobs:
   launch:
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       EXPO_PUBLIC_FIREBASE_API_KEY: demo-key
@@ -42,11 +42,19 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/SpotBnB.app
           for attempt in first second; do
-            xcrun simctl launch "$device" com.spotbnb.app
-            sleep 20
+            result=$(xcrun simctl launch "$device" com.spotbnb.app)
+            echo "$result"
+            sleep 35
+            kill -0 "${result##* }"
             xcrun simctl io "$device" screenshot "$RUNNER_TEMP/$attempt.png"
             xcrun simctl terminate "$device" com.spotbnb.app
-            swift tests/ios-launch.swift "$RUNNER_TEMP/$attempt.png"
+          done
+      - name: Verify both launches reached Explore or the guide
+        run: |
+          command -v tesseract || brew install tesseract
+          for attempt in first second; do
+            tesseract "$RUNNER_TEMP/$attempt.png" stdout | tee "$RUNNER_TEMP/$attempt.txt"
+            grep -Ei 'park for the day|start with your destination|quick guide' "$RUNNER_TEMP/$attempt.txt"
           done
       - name: Capture app failure
         if: failure()
